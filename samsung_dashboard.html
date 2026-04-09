@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Samsung Store 판매 대시보드</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:        #0d0f18;
+  --surface:   #151825;
+  --surface2:  #1c2035;
+  --border:    #272b40;
+  --border2:   #333754;
+  --text:      #dde1f0;
+  --text2:     #8890aa;
+  --text3:     #55607a;
+  --accent:    #3d5afe;
+  --accent2:   #00b4d8;
+  --orange:    #f77f00;
+  --red:       #e63946;
+  --card-shadow: 0 2px 12px rgba(0,0,0,0.4);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+/* ── Header ── */
+.header { background: #0a0e1f; color: #fff; padding: 18px 32px; display: flex; align-items: center; gap: 14px; box-shadow: 0 1px 0 var(--border); border-bottom: 1px solid var(--border); }
+.header-logo { font-size: 22px; font-weight: 800; letter-spacing: 1px; color: #fff; }
+.header-title { font-size: 16px; font-weight: 400; color: var(--text2); }
+
+/* ── Upload ── */
+.upload-section { padding: 28px 32px 0; }
+.upload-zone { border: 2px dashed var(--border2); border-radius: 12px; background: var(--surface); padding: 32px; text-align: center; cursor: pointer; transition: background 0.2s, border-color 0.2s; }
+.upload-zone:hover, .upload-zone.dragover { background: var(--surface2); border-color: var(--accent); }
+.upload-icon { font-size: 40px; margin-bottom: 10px; }
+.upload-label { font-size: 15px; color: var(--text2); }
+.upload-label span { color: var(--accent); font-weight: 600; text-decoration: underline; cursor: pointer; }
+#fileInput { display: none; }
+.upload-hint { font-size: 12px; color: var(--text3); margin-top: 6px; }
+.loading { display: none; text-align: center; padding: 20px; color: var(--accent); font-weight: 600; font-size: 15px; }
+
+/* ── Dashboard ── */
+#dashboard { display: none; padding: 24px 32px 40px; }
+
+.file-info { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; font-size: 13px; color: var(--text2); flex-wrap: wrap; }
+.file-info strong { color: var(--accent); }
+.badge { background: var(--accent); color: #fff; border-radius: 20px; padding: 2px 10px; font-size: 12px; }
+.badge-filtered { background: var(--orange); }
+
+/* ── Filter Panel ── */
+.filter-panel { background: var(--surface); border-radius: 12px; padding: 16px 20px; margin-bottom: 20px; box-shadow: var(--card-shadow); border: 1px solid var(--border); }
+.filter-panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.filter-panel-title { font-size: 13px; font-weight: 700; color: var(--text); }
+.filter-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.filter-group { display: flex; flex-direction: column; gap: 4px; }
+.filter-label { font-size: 11px; color: var(--text3); font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+
+/* ── Multi-select dropdown ── */
+.ms-dropdown { position: relative; }
+.ms-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 6px 10px; border: 1px solid var(--border2); border-radius: 7px;
+  background: var(--surface2); cursor: pointer; font-size: 13px; color: var(--text);
+  white-space: nowrap; min-width: 115px; user-select: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+.ms-trigger:hover { border-color: var(--accent); }
+.ms-trigger.active { border-color: var(--accent); background: #1a2050; }
+.ms-trigger-text { overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
+.ms-arrow { font-size: 9px; color: var(--text3); flex-shrink: 0; transition: transform 0.15s; }
+.ms-trigger.active .ms-arrow { transform: rotate(180deg); }
+.ms-panel {
+  display: none; position: absolute; top: calc(100% + 4px); left: 0;
+  min-width: 170px; max-height: 230px; background: var(--surface2);
+  border: 1px solid var(--border2); border-radius: 9px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.5); z-index: 1000;
+  overflow: hidden; flex-direction: column;
+}
+.ms-panel.open { display: flex; }
+.ms-actions { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.ms-act-btn {
+  flex: 1; padding: 6px; font-size: 11px; border: none; background: none;
+  cursor: pointer; color: var(--accent); font-weight: 700; transition: background 0.15s;
+}
+.ms-act-btn:hover { background: rgba(61,90,254,0.15); }
+.ms-act-btn + .ms-act-btn { border-left: 1px solid var(--border); }
+.ms-list { overflow-y: auto; flex: 1; padding: 4px 0; }
+.ms-list::-webkit-scrollbar { width: 4px; }
+.ms-list::-webkit-scrollbar-track { background: transparent; }
+.ms-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+.ms-item { display: flex; align-items: center; gap: 8px; padding: 5px 12px; cursor: pointer; font-size: 13px; color: var(--text); }
+.ms-item:hover { background: rgba(61,90,254,0.12); }
+.ms-item input[type=checkbox] { cursor: pointer; accent-color: var(--accent); width: 14px; height: 14px; flex-shrink: 0; }
+
+/* ── Date range ── */
+.date-group { display: flex; align-items: center; gap: 5px; }
+.date-group input[type=date] {
+  padding: 6px 8px; border: 1px solid var(--border2); border-radius: 7px;
+  font-size: 12px; color: var(--text); background: var(--surface2); cursor: pointer;
+  transition: border-color 0.15s; color-scheme: dark;
+}
+.date-group input[type=date]:focus { outline: none; border-color: var(--accent); }
+.date-sep { color: var(--text3); font-size: 12px; }
+
+/* ── Buttons ── */
+.btn-reset {
+  padding: 6px 13px; border: 1px solid var(--border2); border-radius: 7px;
+  background: var(--surface2); font-size: 12px; color: var(--text2); cursor: pointer;
+  transition: all 0.15s; white-space: nowrap; align-self: flex-end;
+}
+.btn-reset:hover { border-color: var(--red); color: var(--red); background: rgba(230,57,70,0.1); }
+.btn-ai {
+  display: flex; align-items: center; gap: 6px; padding: 8px 16px;
+  border: none; border-radius: 8px; background: var(--accent); color: #fff;
+  font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: background 0.15s, transform 0.1s; white-space: nowrap;
+}
+.btn-ai:hover { background: #2a45e8; transform: translateY(-1px); }
+.btn-ai:disabled { background: #3a3f5a; color: var(--text3); cursor: not-allowed; transform: none; }
+
+/* ── AI Insight box ── */
+.ai-insight { display: none; background: var(--surface); border-radius: 12px; padding: 18px 22px; margin-bottom: 20px; box-shadow: var(--card-shadow); border: 1px solid var(--border); border-left: 4px solid var(--accent); }
+.ai-insight-header { font-size: 13px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+.ai-insight-condition { font-size: 12px; color: var(--text3); margin-bottom: 10px; }
+.ai-insight-text { font-size: 14px; color: var(--text); line-height: 1.75; }
+.ai-loading { display: flex; align-items: center; gap: 9px; color: var(--accent); font-size: 14px; }
+.spinner { width: 16px; height: 16px; border: 2px solid var(--border2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── API Key Modal ── */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 2000; align-items: center; justify-content: center; }
+.modal-overlay.open { display: flex; }
+.modal { background: var(--surface); border: 1px solid var(--border2); border-radius: 14px; padding: 28px 30px; width: 420px; max-width: 92vw; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
+.modal-title { font-size: 16px; font-weight: 700; color: var(--accent); margin-bottom: 8px; }
+.modal-desc { font-size: 13px; color: var(--text2); margin-bottom: 16px; line-height: 1.65; }
+.modal-input { width: 100%; padding: 10px 12px; border: 1px solid var(--border2); border-radius: 8px; font-size: 13px; font-family: monospace; margin-bottom: 16px; background: var(--surface2); color: var(--text); }
+.modal-input:focus { outline: none; border-color: var(--accent); }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.modal-btn { padding: 8px 20px; border-radius: 8px; border: none; font-size: 13px; font-weight: 700; cursor: pointer; }
+.modal-btn-cancel { background: var(--surface2); color: var(--text2); border: 1px solid var(--border2); }
+.modal-btn-cancel:hover { border-color: var(--red); color: var(--red); }
+.modal-btn-ok { background: var(--accent); color: #fff; }
+.modal-btn-ok:hover { background: #2a45e8; }
+
+/* ── KPI ── */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.kpi-card { background: var(--surface); border-radius: 12px; padding: 20px 22px; box-shadow: var(--card-shadow); border: 1px solid var(--border); border-left: 4px solid var(--accent); transition: transform 0.15s; }
+.kpi-card:hover { transform: translateY(-2px); }
+.kpi-card:nth-child(2) { border-left-color: var(--accent2); }
+.kpi-card:nth-child(3) { border-left-color: #48cae4; }
+.kpi-card:nth-child(4) { border-left-color: var(--orange); }
+.kpi-label { font-size: 12px; color: var(--text3); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+.kpi-value { font-size: 24px; font-weight: 700; color: var(--text); }
+.kpi-sub { font-size: 12px; color: var(--text3); margin-top: 4px; }
+
+/* ── Charts ── */
+.chart-grid-top { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 16px; }
+.chart-grid-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.chart-card { background: var(--surface); border-radius: 12px; padding: 22px; box-shadow: var(--card-shadow); border: 1px solid var(--border); }
+.chart-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.chart-title::before { content: ''; display: inline-block; width: 3px; height: 16px; background: var(--accent); border-radius: 2px; }
+.chart-wrap { position: relative; }
+
+/* ── Responsive ── */
+@media (max-width: 1100px) {
+  .kpi-grid { grid-template-columns: repeat(2,1fr); }
+  .chart-grid-top { grid-template-columns: 1fr; }
+  .chart-grid-bottom { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  #dashboard { padding: 16px; }
+  .kpi-grid { grid-template-columns: 1fr 1fr; }
+  .filter-row { flex-direction: column; align-items: stretch; }
+}
+
+/* ── Tab Nav ── */
+.tab-nav { background: #0a0e1f; border-bottom: 1px solid var(--border); display: flex; padding: 0 32px; gap: 0; }
+.tab-btn {
+  padding: 13px 22px; font-size: 14px; font-weight: 600; border: none;
+  background: none; color: var(--text2); cursor: pointer;
+  border-bottom: 3px solid transparent; transition: color 0.15s, border-color 0.15s;
+  margin-bottom: -1px;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ── Report Tab ── */
+#tab-report { padding: 24px 32px 60px; }
+.report-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 20px; flex-wrap: wrap; gap: 10px;
+}
+.report-actions { display: flex; gap: 8px; }
+.btn-report-action {
+  display: flex; align-items: center; gap: 5px; padding: 7px 14px;
+  border: 1px solid var(--border2); border-radius: 7px; background: var(--surface2);
+  color: var(--text); font-size: 13px; cursor: pointer; transition: all 0.15s;
+}
+.btn-report-action:hover { border-color: var(--accent); color: var(--accent); }
+.btn-report-print { border-color: #48cae4; color: #48cae4; }
+.btn-report-print:hover { background: rgba(72,202,228,0.1); }
+
+/* Empty state */
+.report-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 80px 20px; color: var(--text3); font-size: 15px; text-align: center;
+}
+.report-empty-icon { font-size: 52px; }
+
+/* Loading */
+.report-loading {
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+  padding: 80px 20px; color: var(--text2); font-size: 15px;
+}
+.spinner-lg {
+  width: 40px; height: 40px; border: 3px solid var(--border2);
+  border-top-color: var(--accent); border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+/* ── A4 Report ── */
+.report-a4 {
+  background: #ffffff; color: #1a1a1a;
+  width: 100%; max-width: 820px; margin: 0 auto;
+  padding: 60px 70px; border-radius: 4px;
+  box-shadow: 0 4px 32px rgba(0,0,0,0.5);
+  font-family: 'Segoe UI', Arial, sans-serif;
+  line-height: 1.7;
+}
+.report-a4-header { text-align: center; border-bottom: 3px solid #1428a0; padding-bottom: 24px; margin-bottom: 36px; }
+.report-a4-logo { font-size: 13px; font-weight: 800; letter-spacing: 3px; color: #1428a0; margin-bottom: 8px; }
+.report-a4-title { font-size: 26px; font-weight: 800; color: #0d1445; margin-bottom: 10px; }
+.report-a4-meta { font-size: 13px; color: #666; }
+
+/* Report section typography */
+.report-a4 h2 {
+  font-size: 16px; font-weight: 700; color: #1428a0;
+  margin: 32px 0 14px; padding: 8px 14px;
+  background: #f0f4ff; border-left: 4px solid #1428a0;
+  border-radius: 0 6px 6px 0;
+}
+.report-a4 h3 { font-size: 14px; font-weight: 700; color: #333; margin: 18px 0 8px; }
+.report-a4 p { font-size: 14px; color: #333; margin: 6px 0; }
+.report-a4 ul, .report-a4 ol { padding-left: 22px; margin: 8px 0; }
+.report-a4 li { font-size: 14px; color: #333; margin: 4px 0; }
+.report-a4 strong { color: #1428a0; }
+
+/* Report tables */
+.report-a4 table {
+  width: 100%; border-collapse: collapse;
+  margin: 14px 0 20px; font-size: 13px;
+}
+.report-a4 th {
+  background: #1428a0; color: #fff;
+  padding: 9px 12px; text-align: left; font-weight: 600;
+}
+.report-a4 td {
+  padding: 8px 12px; border-bottom: 1px solid #e0e4f0;
+  color: #333;
+}
+.report-a4 tr:nth-child(even) td { background: #f8f9ff; }
+.report-a4 tr:last-child td { border-bottom: 2px solid #d0d8f0; }
+
+/* Print styles */
+@media print {
+  .tab-nav, .report-toolbar, .header { display: none !important; }
+  #tab-report { padding: 0; }
+  .report-a4 { box-shadow: none; max-width: 100%; padding: 20mm; }
+}
+@media (max-width: 700px) {
+  #tab-report { padding: 16px; }
+  .report-a4 { padding: 28px 20px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-logo">SAMSUNG</div>
+  <div class="header-title">판매 데이터 대시보드</div>
+</div>
+
+<!-- Tab Nav -->
+<div class="tab-nav">
+  <button class="tab-btn active" id="tabBtnDashboard" onclick="switchTab('dashboard')">📊 대시보드</button>
+  <button class="tab-btn" id="tabBtnReport" onclick="switchTab('report')">📄 보고서</button>
+</div>
+
+<div id="tab-dashboard">
+<!-- Upload -->
+<div class="upload-section">
+  <div class="upload-zone" id="uploadZone">
+    <div class="upload-icon">📊</div>
+    <div class="upload-label">
+      엑셀 파일을 여기로 드래그하거나 <span onclick="document.getElementById('fileInput').click()">클릭하여 업로드</span>
+    </div>
+    <div class="upload-hint">.xlsx / .xls 파일 지원</div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls">
+  </div>
+  <div class="loading" id="loading">⏳ 데이터를 분석하는 중입니다...</div>
+</div>
+
+<!-- Dashboard -->
+<div id="dashboard">
+  <div class="file-info">
+    📄 <strong id="fileName"></strong>
+    <span class="badge" id="totalBadge"></span>
+    <span class="badge badge-filtered" id="filteredBadge" style="display:none"></span>
+  </div>
+
+  <!-- Filter Panel -->
+  <div class="filter-panel">
+    <div class="filter-panel-header">
+      <div class="filter-panel-title">🔍 필터</div>
+      <button class="btn-ai" id="btnAI">✨ AI 분석</button>
+    </div>
+    <div class="filter-row" id="filterRow">
+      <!-- dropdowns injected here -->
+      <div class="filter-group" id="dateFilterGroup">
+        <div class="filter-label">영업일자 범위</div>
+        <div class="date-group">
+          <input type="date" id="dateStart" oninput="scheduleRefresh()">
+          <span class="date-sep">~</span>
+          <input type="date" id="dateEnd" oninput="scheduleRefresh()">
+        </div>
+      </div>
+      <button class="btn-reset" onclick="resetFilters()">↺ 초기화</button>
+    </div>
+  </div>
+
+  <!-- AI Insight -->
+  <div class="ai-insight" id="aiInsight">
+    <div class="ai-insight-header">✨ AI 비교 분석</div>
+    <div class="ai-insight-condition" id="aiCondition"></div>
+    <div class="ai-insight-text" id="aiText"></div>
+  </div>
+
+  <!-- KPI -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">총 거래건수</div>
+      <div class="kpi-value" id="kpi-orders">-</div>
+      <div class="kpi-sub">필터 적용 기준</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">총 매출액</div>
+      <div class="kpi-value" id="kpi-total">-</div>
+      <div class="kpi-sub">할인 전 금액</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">순매출액</div>
+      <div class="kpi-value" id="kpi-net">-</div>
+      <div class="kpi-sub">부가세 제외</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">평균 할인율</div>
+      <div class="kpi-value" id="kpi-discount">-</div>
+      <div class="kpi-sub">총매출 대비 할인액</div>
+    </div>
+  </div>
+
+  <!-- Charts Row 1 -->
+  <div class="chart-grid-top">
+    <div class="chart-card">
+      <div class="chart-title">월별 순매출액 추이</div>
+      <div class="chart-wrap"><canvas id="chartMonthly" height="110"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">채널별 매출 비중</div>
+      <div class="chart-wrap"><canvas id="chartChannel" height="190"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Charts Row 2 -->
+  <div class="chart-grid-bottom">
+    <div class="chart-card">
+      <div class="chart-title">카테고리별 순매출액</div>
+      <div class="chart-wrap"><canvas id="chartCategory" height="220"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">연령대 × 성별 거래건수</div>
+      <div class="chart-wrap"><canvas id="chartAge" height="220"></canvas></div>
+    </div>
+  </div>
+</div>
+</div><!-- /tab-dashboard -->
+
+<!-- Report Tab -->
+<div id="tab-report" style="display:none">
+  <div class="report-toolbar">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <button class="btn-ai" id="btnGenerateReport">✨ AI 보고서 생성</button>
+      <span style="font-size:12px;color:var(--text3)" id="reportFilterNote"></span>
+    </div>
+    <div class="report-actions" id="reportActions" style="display:none">
+      <button class="btn-report-action" onclick="copyReportText()">📋 텍스트 복사</button>
+      <button class="btn-report-action btn-report-print" onclick="printReport()">🖨 인쇄 / PDF</button>
+    </div>
+  </div>
+
+  <div id="reportLoading" style="display:none">
+    <div class="report-loading">
+      <div class="spinner-lg"></div>
+      <div>보고서 생성 중... AI가 데이터를 분석하고 있습니다.</div>
+    </div>
+  </div>
+
+  <div id="reportEmpty" class="report-empty">
+    <div class="report-empty-icon">📄</div>
+    <div>파일을 업로드한 후 <strong style="color:var(--accent)">AI 보고서 생성</strong> 버튼을 클릭하세요.<br>현재 필터 조건을 반영한 분석 보고서가 생성됩니다.</div>
+  </div>
+
+  <div id="reportOutput" style="display:none">
+    <div class="report-a4" id="reportA4">
+      <div class="report-a4-header">
+        <div class="report-a4-logo">SAMSUNG STORE</div>
+        <div class="report-a4-title">데이터 분석 보고서</div>
+        <div class="report-a4-meta">
+          분석 기간: <span id="rptPeriod">-</span> &nbsp;|&nbsp; 작성일: <span id="rptDate">-</span>
+        </div>
+      </div>
+      <div id="reportContent"></div>
+    </div>
+  </div>
+</div>
+
+<!-- API Key Modal -->
+<div class="modal-overlay" id="apiModal">
+  <div class="modal">
+    <div class="modal-title">🔑 Gemini API 키 입력</div>
+    <div class="modal-desc">
+      AI 분석 기능을 사용하려면 Google Gemini API 키가 필요합니다.<br>
+      입력한 키는 브라우저 세션에만 저장되며 외부로 전송되지 않습니다.
+    </div>
+    <input type="password" class="modal-input" id="apiKeyInput" placeholder="AIza...">
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-cancel" onclick="closeApiModal()">취소</button>
+      <button class="modal-btn modal-btn-ok" onclick="confirmApiKey()">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Constants ──
+const CAT_LABEL = {
+  SP:'스마트폰', PO:'폰 주변기기', KG:'주방가전', FP:'생활가전(대형)',
+  PC:'PC/노트북', OT:'기타', ONLINE:'온라인', TW:'TV/영상',
+  ES:'생활가전(소형)', POFP:'폰케이스/필름', PCPO:'PC 주변기기', KN:'주방소형',
+};
+const COLORS = [
+  '#1428a0','#00b4d8','#f77f00','#48cae4','#e63946',
+  '#6a4c93','#52b788','#f4a261','#a8dadc','#457b9d','#2ec4b6','#ff6b6b'
+];
+const AGE_ORDER = ['10대','20대','30대','40대','50대','60대','70대'];
+const FILTER_FIELDS = [
+  { key:'성별',     label:'성별' },
+  { key:'연령대',   label:'연령대' },
+  { key:'채널',     label:'채널' },
+  { key:'카테고리', label:'카테고리', displayFn: v => CAT_LABEL[v] || v },
+  { key:'거주지역', label:'거주지역' },
+  { key:'프리미엄', label:'프리미엄' },
+];
+
+// ── Global state ──
+let allRows = [], colIdx = {}, charts = {};
+let filterSel = {};     // fieldKey -> Set<string> of selected values
+let filterAll = {};     // fieldKey -> string[] (all distinct values)
+let dateStartDefault = '', dateEndDefault = '';
+let debounceTimer = null;
+let geminiKey = sessionStorage.getItem('geminiKey') || '';
+let pendingAi = false;
+
+// ── Upload handlers ──
+const uploadZone = document.getElementById('uploadZone');
+const fileInput  = document.getElementById('fileInput');
+
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) processFile(fileInput.files[0]); });
+
+function processFile(file) {
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('dashboard').style.display = 'none';
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const wb  = XLSX.read(ev.target.result, { type: 'array' });
+      const ws  = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+      buildDashboard(file.name, raw);
+    } catch(err) { alert('파일 읽기 오류: ' + err.message); }
+    finally { document.getElementById('loading').style.display = 'none'; }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ── Build dashboard (once per file upload) ──
+function buildDashboard(fileName, raw) {
+  const headers = raw[0];
+  allRows = raw.slice(1).filter(r => r.some(c => c !== null));
+  colIdx = {};
+  headers.forEach((h, i) => { if (h) colIdx[String(h).trim()] = i; });
+
+  document.getElementById('fileName').textContent = fileName;
+  document.getElementById('totalBadge').textContent = allRows.length.toLocaleString() + '건 (전체)';
+  document.getElementById('aiInsight').style.display = 'none';
+
+  populateFilters();
+  initCharts();
+  refresh();
+  document.getElementById('dashboard').style.display = 'block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── Populate filter dropdowns ──
+function populateFilters() {
+  const filterRow = document.getElementById('filterRow');
+  // Remove previously injected dropdowns
+  filterRow.querySelectorAll('.filter-group.dynamic').forEach(el => el.remove());
+
+  // Date range (영업일자)
+  let minSerial = Infinity, maxSerial = -Infinity;
+  allRows.forEach(r => {
+    const v = r[colIdx['영업일자']];
+    if (typeof v === 'number') { minSerial = Math.min(minSerial, v); maxSerial = Math.max(maxSerial, v); }
+  });
+  const serialToISO = s => (s === Infinity || s === -Infinity)
+    ? '' : new Date(Math.round((s - 25569) * 86400 * 1000)).toISOString().slice(0, 10);
+  dateStartDefault = serialToISO(minSerial);
+  dateEndDefault   = serialToISO(maxSerial);
+  const ds = document.getElementById('dateStart');
+  const de = document.getElementById('dateEnd');
+  ds.min = ds.value = dateStartDefault;
+  ds.max = dateEndDefault;
+  de.min = dateStartDefault;
+  de.max = de.value = dateEndDefault;
+
+  // Inject dropdown groups before the date group
+  const dateGroup = document.getElementById('dateFilterGroup');
+  FILTER_FIELDS.forEach(field => {
+    const vals = [...new Set(
+      allRows.map(r => {
+        const v = r[colIdx[field.key]];
+        return (v !== null && v !== undefined && String(v) !== 'undefined') ? String(v) : null;
+      }).filter(Boolean)
+    )].sort();
+
+    filterAll[field.key] = vals;
+    filterSel[field.key] = new Set(vals);
+
+    const group = document.createElement('div');
+    group.className = 'filter-group dynamic';
+    group.dataset.fieldKey = field.key;
+
+    const label = document.createElement('div');
+    label.className = 'filter-label';
+    label.textContent = field.label;
+
+    group.appendChild(label);
+    group.appendChild(buildDropdown(field, vals));
+    filterRow.insertBefore(group, dateGroup);
+  });
+}
+
+function buildDropdown(field, vals) {
+  const wrap = document.createElement('div');
+  wrap.className = 'ms-dropdown';
+  wrap.dataset.fieldKey = field.key;
+
+  const trigger = document.createElement('div');
+  trigger.className = 'ms-trigger';
+  trigger.innerHTML = `<span class="ms-trigger-text">전체 (${vals.length})</span><span class="ms-arrow">▾</span>`;
+
+  const panel = document.createElement('div');
+  panel.className = 'ms-panel';
+
+  // All / None buttons
+  const actions = document.createElement('div');
+  actions.className = 'ms-actions';
+  ['전체 선택', '전체 해제'].forEach((txt, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'ms-act-btn';
+    btn.textContent = txt;
+    btn.addEventListener('click', () => {
+      const cbs = panel.querySelectorAll('input[type=checkbox]');
+      cbs.forEach(cb => {
+        cb.checked = idx === 0;
+        if (idx === 0) filterSel[field.key].add(cb.value);
+        else           filterSel[field.key].delete(cb.value);
+      });
+      refreshTrigger(trigger, field.key, vals.length);
+      scheduleRefresh();
+    });
+    actions.appendChild(btn);
+  });
+
+  // Item list
+  const list = document.createElement('div');
+  list.className = 'ms-list';
+  vals.forEach(v => {
+    const label = document.createElement('label');
+    label.className = 'ms-item';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.value = v; cb.checked = true;
+    cb.addEventListener('change', () => {
+      if (cb.checked) filterSel[field.key].add(v);
+      else            filterSel[field.key].delete(v);
+      refreshTrigger(trigger, field.key, vals.length);
+      scheduleRefresh();
+    });
+    const span = document.createElement('span');
+    span.textContent = field.displayFn ? field.displayFn(v) : v;
+    label.appendChild(cb); label.appendChild(span);
+    list.appendChild(label);
+  });
+
+  panel.appendChild(actions); panel.appendChild(list);
+  wrap.appendChild(trigger); wrap.appendChild(panel);
+
+  trigger.addEventListener('click', e => {
+    e.stopPropagation();
+    const wasOpen = panel.classList.contains('open');
+    closeAllDropdowns();
+    if (!wasOpen) { panel.classList.add('open'); trigger.classList.add('active'); }
+  });
+
+  return wrap;
+}
+
+function refreshTrigger(trigger, key, total) {
+  const sel = filterSel[key].size;
+  const txt = trigger.querySelector('.ms-trigger-text');
+  if      (sel === 0)     txt.textContent = '없음';
+  else if (sel === total) txt.textContent = `전체 (${total})`;
+  else                    txt.textContent = `${sel}개 선택`;
+}
+
+function closeAllDropdowns() {
+  document.querySelectorAll('.ms-panel.open').forEach(p => {
+    p.classList.remove('open');
+    p.parentElement.querySelector('.ms-trigger').classList.remove('active');
+  });
+}
+document.addEventListener('click', closeAllDropdowns);
+
+// ── Reset ──
+function resetFilters() {
+  document.querySelectorAll('.ms-dropdown[data-field-key]').forEach(wrap => {
+    const key  = wrap.dataset.fieldKey;
+    const vals = filterAll[key] || [];
+    filterSel[key] = new Set(vals);
+    wrap.querySelectorAll('input[type=checkbox]').forEach(cb => { cb.checked = true; });
+    refreshTrigger(wrap.querySelector('.ms-trigger'), key, vals.length);
+  });
+  document.getElementById('dateStart').value = dateStartDefault;
+  document.getElementById('dateEnd').value   = dateEndDefault;
+  scheduleRefresh();
+}
+
+// ── Debounced refresh ──
+function scheduleRefresh() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(refresh, 150);
+}
+
+// ── Compute filtered rows ──
+function getFilteredRows() {
+  const dsVal = document.getElementById('dateStart').value;
+  const deVal = document.getElementById('dateEnd').value;
+  return allRows.filter(r => {
+    for (const field of FILTER_FIELDS) {
+      const raw = r[colIdx[field.key]];
+      const v   = (raw !== null && raw !== undefined && String(raw) !== 'undefined') ? String(raw) : null;
+      if (v !== null && !filterSel[field.key].has(v)) return false;
+    }
+    if (dsVal || deVal) {
+      const serial = r[colIdx['영업일자']];
+      if (typeof serial === 'number') {
+        const iso = new Date(Math.round((serial - 25569) * 86400 * 1000)).toISOString().slice(0, 10);
+        if (dsVal && iso < dsVal) return false;
+        if (deVal && iso > deVal) return false;
+      }
+    }
+    return true;
+  });
+}
+
+// ── Refresh (filter → KPI + charts) ──
+function refresh() {
+  const rows = getFilteredRows();
+  const filteredBadge = document.getElementById('filteredBadge');
+  if (rows.length < allRows.length) {
+    filteredBadge.style.display = '';
+    filteredBadge.textContent = rows.length.toLocaleString() + '건 (필터)';
+  } else {
+    filteredBadge.style.display = 'none';
+  }
+  updateKPIs(rows);
+  updateCharts(rows);
+}
+
+// ── KPIs ──
+function updateKPIs(rows) {
+  let totalSales = 0, totalNet = 0, totalDiscount = 0;
+  rows.forEach(r => {
+    totalSales    += Number(r[colIdx['총매출액']]) || 0;
+    totalNet      += Number(r[colIdx['순매출액']]) || 0;
+    totalDiscount += Number(r[colIdx['할인액']])   || 0;
+  });
+  const discRate = totalSales > 0 ? (totalDiscount / totalSales * 100) : 0;
+  document.getElementById('kpi-orders').textContent   = rows.length.toLocaleString() + '건';
+  document.getElementById('kpi-total').textContent    = formatBillion(totalSales);
+  document.getElementById('kpi-net').textContent      = formatBillion(totalNet);
+  document.getElementById('kpi-discount').textContent = discRate.toFixed(1) + '%';
+}
+
+// ── Init charts once ──
+function initCharts() {
+  if (charts.monthly) return;
+
+  const darkTick  = { color: '#8890aa' };
+  const darkGrid  = { color: 'rgba(255,255,255,0.06)' };
+  const darkLegend = { color: '#dde1f0' };
+
+  charts.monthly = new Chart(document.getElementById('chartMonthly'), {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: '순매출액 (억)', data: [], borderColor: '#3d5afe', backgroundColor: 'rgba(61,90,254,0.12)', fill: true, tension: 0.35, pointRadius: 4, pointBackgroundColor: '#3d5afe', borderWidth: 2 }] },
+    options: {
+      responsive: true, animation: { duration: 300 },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.parsed.y.toFixed(1) + '억원' } } },
+      scales: {
+        y: { beginAtZero: false, ticks: { ...darkTick, callback: v => v + '억' }, grid: darkGrid },
+        x: { ticks: darkTick, grid: { display: false } }
+      }
+    }
+  });
+
+  charts.channel = new Chart(document.getElementById('chartChannel'), {
+    type: 'doughnut',
+    data: { labels: [], datasets: [{ data: [], backgroundColor: COLORS, borderWidth: 2, borderColor: '#151825' }] },
+    options: {
+      responsive: true, cutout: '60%', animation: { duration: 300 },
+      plugins: {
+        legend: { position: 'bottom', labels: { padding: 12, font: { size: 12 }, color: '#dde1f0' } },
+        tooltip: { callbacks: { label: ctx => { const tot = ctx.dataset.data.reduce((a,b)=>a+b,0); return ctx.label + ': ' + (ctx.parsed/tot*100).toFixed(1) + '%'; } } }
+      }
+    }
+  });
+
+  charts.category = new Chart(document.getElementById('chartCategory'), {
+    type: 'bar',
+    data: { labels: [], datasets: [{ label: '순매출액 (억)', data: [], backgroundColor: [], borderColor: [], borderWidth: 1, borderRadius: 4 }] },
+    options: {
+      indexAxis: 'y', responsive: true, animation: { duration: 300 },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.parsed.x.toFixed(1) + '억원' } } },
+      scales: {
+        x: { beginAtZero: true, ticks: { ...darkTick, callback: v => v + '억' }, grid: darkGrid },
+        y: { grid: { display: false }, ticks: { ...darkTick, font: { size: 12 } } }
+      }
+    }
+  });
+
+  charts.age = new Chart(document.getElementById('chartAge'), {
+    type: 'bar',
+    data: { labels: [], datasets: [
+      { label: '남성', data: [], backgroundColor: 'rgba(61,90,254,0.75)', borderColor: '#3d5afe', borderWidth: 1, borderRadius: 4 },
+      { label: '여성', data: [], backgroundColor: 'rgba(0,180,216,0.75)', borderColor: '#00b4d8', borderWidth: 1, borderRadius: 4 }
+    ]},
+    options: {
+      responsive: true, animation: { duration: 300 },
+      plugins: {
+        legend: { position: 'top', labels: { font: { size: 12 }, color: '#dde1f0' } },
+        tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y.toLocaleString() + '건' } }
+      },
+      scales: {
+        y: { beginAtZero: true, ticks: { ...darkTick, callback: v => v.toLocaleString() }, grid: darkGrid },
+        x: { ticks: darkTick, grid: { display: false } }
+      }
+    }
+  });
+}
+
+// ── Update charts data ──
+function updateCharts(rows) {
+  // Monthly line
+  const monthMap = {};
+  rows.forEach(r => {
+    const d = r[colIdx['주문일자']]; if (!d) return;
+    const ym = typeof d === 'number'
+      ? new Date(Math.round((d - 25569)*86400*1000)).toISOString().slice(0,7)
+      : String(d).slice(0,7);
+    monthMap[ym] = (monthMap[ym]||0) + (Number(r[colIdx['순매출액']])||0);
+  });
+  const mLabels = Object.keys(monthMap).sort();
+  charts.monthly.data.labels = mLabels.map(m => m.replace('-','.'));
+  charts.monthly.data.datasets[0].data = mLabels.map(m => Math.round(monthMap[m]/1e8)/10);
+  charts.monthly.update();
+
+  // Channel doughnut
+  const chMap = {};
+  rows.forEach(r => { const ch = r[colIdx['채널']]||'미분류'; chMap[ch]=(chMap[ch]||0)+(Number(r[colIdx['순매출액']])||0); });
+  const chLabels = Object.keys(chMap);
+  charts.channel.data.labels = chLabels;
+  charts.channel.data.datasets[0].data = chLabels.map(k => chMap[k]);
+  charts.channel.data.datasets[0].backgroundColor = COLORS.slice(0, chLabels.length);
+  charts.channel.update();
+
+  // Category bar
+  const catMap = {};
+  rows.forEach(r => {
+    const c = r[colIdx['카테고리']]; if (!c || String(c)==='undefined') return;
+    catMap[c]=(catMap[c]||0)+(Number(r[colIdx['순매출액']])||0);
+  });
+  const catSorted = Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
+  charts.category.data.labels = catSorted.map(([k]) => CAT_LABEL[k]||k);
+  charts.category.data.datasets[0].data            = catSorted.map(([,v]) => Math.round(v/1e8)/10);
+  charts.category.data.datasets[0].backgroundColor = catSorted.map((_,i) => COLORS[i%COLORS.length]+'cc');
+  charts.category.data.datasets[0].borderColor     = catSorted.map((_,i) => COLORS[i%COLORS.length]);
+  charts.category.update();
+
+  // Age × Gender
+  const ageM={}, ageF={};
+  rows.forEach(r => {
+    const age = r[colIdx['연령대']]||'미상', sex = r[colIdx['성별']]||'미상';
+    if (sex==='Male')   ageM[age]=(ageM[age]||0)+1;
+    if (sex==='Female') ageF[age]=(ageF[age]||0)+1;
+  });
+  const allAges = [...new Set([...Object.keys(ageM),...Object.keys(ageF)])]
+    .sort((a,b) => AGE_ORDER.indexOf(a) - AGE_ORDER.indexOf(b));
+  charts.age.data.labels = allAges;
+  charts.age.data.datasets[0].data = allAges.map(a => ageM[a]||0);
+  charts.age.data.datasets[1].data = allAges.map(a => ageF[a]||0);
+  charts.age.update();
+}
+
+// ── AI Analysis ──
+document.getElementById('btnAI').addEventListener('click', () => {
+  if (!geminiKey) {
+    pendingAi = true;
+    document.getElementById('apiModal').classList.add('open');
+    setTimeout(() => document.getElementById('apiKeyInput').focus(), 50);
+  } else {
+    runAiAnalysis();
+  }
+});
+
+function closeApiModal() {
+  document.getElementById('apiModal').classList.remove('open');
+  pendingAi = false;
+}
+function confirmApiKey() {
+  const k = document.getElementById('apiKeyInput').value.trim();
+  if (!k) { alert('API 키를 입력해주세요.'); return; }
+  geminiKey = k;
+  sessionStorage.setItem('geminiKey', k);
+  closeApiModal();
+  if (pendingAi) runAiAnalysis();
+}
+document.getElementById('apiModal').addEventListener('click', e => { if (e.target === document.getElementById('apiModal')) closeApiModal(); });
+document.getElementById('apiKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmApiKey(); });
+
+async function runAiAnalysis() {
+  const btn     = document.getElementById('btnAI');
+  const insight = document.getElementById('aiInsight');
+  const aiText  = document.getElementById('aiText');
+  const aiCond  = document.getElementById('aiCondition');
+
+  // Build condition summary
+  const condParts = [];
+  FILTER_FIELDS.forEach(field => {
+    const all = filterAll[field.key] || [];
+    const sel = filterSel[field.key];
+    if (sel.size < all.length) {
+      const labels = [...sel].map(v => field.displayFn ? field.displayFn(v) : v);
+      condParts.push(`${field.label}=${labels.join('/')}`);
+    }
+  });
+  const ds = document.getElementById('dateStart').value;
+  const de = document.getElementById('dateEnd').value;
+  if (ds !== dateStartDefault || de !== dateEndDefault) condParts.push(`영업일자=${ds}~${de}`);
+  const condText = condParts.length ? condParts.join(', ') : '전체 데이터';
+
+  // Compute stats on filtered rows
+  const rows = getFilteredRows();
+  let totalSales=0, totalNet=0, totalDiscount=0;
+  const catMap={}, chMap={}, ageMap={};
+  rows.forEach(r => {
+    totalSales    += Number(r[colIdx['총매출액']])||0;
+    totalNet      += Number(r[colIdx['순매출액']])||0;
+    totalDiscount += Number(r[colIdx['할인액']])||0;
+    const cat=r[colIdx['카테고리']]; if(cat&&String(cat)!=='undefined') catMap[cat]=(catMap[cat]||0)+(Number(r[colIdx['순매출액']])||0);
+    const ch=r[colIdx['채널']];     if(ch)  chMap[ch]=(chMap[ch]||0)+(Number(r[colIdx['순매출액']])||0);
+    const age=r[colIdx['연령대']];  if(age) ageMap[age]=(ageMap[age]||0)+1;
+  });
+  const discRate    = totalSales > 0 ? (totalDiscount/totalSales*100).toFixed(1) : 0;
+  const topCat      = Object.entries(catMap).sort((a,b)=>b[1]-a[1])[0];
+  const topCh       = Object.entries(chMap).sort((a,b)=>b[1]-a[1])[0];
+  const topAge      = Object.entries(ageMap).sort((a,b)=>b[1]-a[1])[0];
+
+  const prompt = `삼성스토어 판매 데이터 분석 결과입니다.
+
+[필터 조건]
+${condText}
+
+[주요 수치]
+- 거래건수: ${rows.length.toLocaleString()}건
+- 총매출액: ${formatBillion(totalSales)}
+- 순매출액: ${formatBillion(totalNet)}
+- 평균 할인율: ${discRate}%
+- 최다 매출 카테고리: ${topCat ? (CAT_LABEL[topCat[0]]||topCat[0]) + ' (' + formatBillion(topCat[1]) + ')' : '-'}
+- 최다 매출 채널: ${topCh ? topCh[0] + ' (' + formatBillion(topCh[1]) + ')' : '-'}
+- 최다 거래 연령대: ${topAge ? topAge[0] + ' (' + topAge[1].toLocaleString() + '건)' : '-'}
+
+위 데이터에서 비즈니스적으로 주목할 인사이트를 1~2문장으로 간결하게 한국어로 분석해주세요.`;
+
+  // Show loading
+  insight.style.display = 'block';
+  aiCond.textContent = '조건: ' + condText;
+  aiText.innerHTML = '<div class="ai-loading"><div class="spinner"></div>AI 분석 중...</div>';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      }
+    );
+    if (!res.ok) { const e = await res.json(); throw new Error(e.error?.message || `HTTP ${res.status}`); }
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '결과를 가져올 수 없습니다.';
+    aiText.textContent = text;
+  } catch(err) {
+    aiText.innerHTML = `<span style="color:#e63946">오류: ${err.message}</span>`;
+    if (/API key|invalid/i.test(err.message)) { geminiKey = ''; sessionStorage.removeItem('geminiKey'); }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ── Utility ──
+function formatBillion(n) {
+  if (n >= 1e12) return (n/1e12).toFixed(1) + '조원';
+  if (n >= 1e8)  return Math.round(n/1e8) + '억원';
+  if (n >= 1e4)  return Math.round(n/1e4).toLocaleString() + '만원';
+  return n.toLocaleString() + '원';
+}
+
+// ═══════════════════════════════════════════════
+// ── TAB SWITCHING ──
+// ═══════════════════════════════════════════════
+function switchTab(name) {
+  document.getElementById('tab-dashboard').style.display = name === 'dashboard' ? '' : 'none';
+  document.getElementById('tab-report').style.display    = name === 'report'    ? '' : 'none';
+  document.getElementById('tabBtnDashboard').classList.toggle('active', name === 'dashboard');
+  document.getElementById('tabBtnReport').classList.toggle('active', name === 'report');
+  if (name === 'report') updateReportFilterNote();
+}
+
+function updateReportFilterNote() {
+  if (!allRows.length) return;
+  const rows = getFilteredRows();
+  const note = rows.length < allRows.length
+    ? `현재 필터: ${rows.length.toLocaleString()}건 / 전체 ${allRows.length.toLocaleString()}건`
+    : `전체 데이터: ${allRows.length.toLocaleString()}건`;
+  document.getElementById('reportFilterNote').textContent = note;
+}
+
+// ═══════════════════════════════════════════════
+// ── MARKDOWN → HTML CONVERTER ──
+// ═══════════════════════════════════════════════
+function mdToHTML(md) {
+  const lines = md.split('\n');
+  let html = '';
+  let i = 0;
+  let listType = null; // 'ul' | 'ol' | null
+
+  const closeList = () => {
+    if (listType) { html += `</${listType}>`; listType = null; }
+  };
+
+  const inline = txt => txt
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    .replace(/`(.+?)`/g,'<code>$1</code>');
+
+  while (i < lines.length) {
+    const raw = lines[i];
+    const line = raw.trim();
+
+    // ── Table block ──
+    if (line.startsWith('|') && i + 1 < lines.length && /^\|[\s\-:|]+\|/.test(lines[i+1].trim())) {
+      closeList();
+      const parseRow = r => r.trim().replace(/^\||\|$/g,'').split('|').map(c => c.trim());
+      const heads = parseRow(line);
+      i += 2; // skip separator row
+      const bodyRows = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        bodyRows.push(parseRow(lines[i]));
+        i++;
+      }
+      html += '<table><thead><tr>' + heads.map(h => `<th>${inline(h)}</th>`).join('') + '</tr></thead>';
+      html += '<tbody>' + bodyRows.map(r => '<tr>' + r.map(c => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+      continue;
+    }
+
+    // ── Headings ──
+    if (/^#{1,4}\s/.test(line)) {
+      closeList();
+      const level = line.match(/^(#+)/)[1].length;
+      const tag   = Math.min(level, 4);
+      html += `<h${tag}>${inline(line.replace(/^#+\s/,''))}</h${tag}>`;
+    }
+    // ── Horizontal rule ──
+    else if (/^---+$/.test(line)) {
+      closeList();
+      html += '<hr style="border:none;border-top:1px solid #ddd;margin:18px 0">';
+    }
+    // ── Unordered list ──
+    else if (/^[-*•]\s/.test(line)) {
+      if (listType !== 'ul') { closeList(); html += '<ul>'; listType = 'ul'; }
+      html += `<li>${inline(line.replace(/^[-*•]\s/,''))}</li>`;
+    }
+    // ── Ordered list ──
+    else if (/^\d+[.)]\s/.test(line)) {
+      if (listType !== 'ol') { closeList(); html += '<ol>'; listType = 'ol'; }
+      html += `<li>${inline(line.replace(/^\d+[.)]\s/,''))}</li>`;
+    }
+    // ── Blank line ──
+    else if (line === '') {
+      closeList();
+    }
+    // ── Paragraph ──
+    else {
+      closeList();
+      html += `<p>${inline(line)}</p>`;
+    }
+
+    i++;
+  }
+  closeList();
+  return html;
+}
+
+// ═══════════════════════════════════════════════
+// ── REPORT GENERATION ──
+// ═══════════════════════════════════════════════
+document.getElementById('btnGenerateReport').addEventListener('click', () => {
+  if (!allRows.length) { alert('먼저 엑셀 파일을 업로드해주세요.'); return; }
+  if (!geminiKey) {
+    pendingAi = true;
+    document.getElementById('apiModal').classList.add('open');
+    setTimeout(() => document.getElementById('apiKeyInput').focus(), 50);
+    // Override confirmApiKey callback for report
+    window._pendingReport = true;
+  } else {
+    generateReport();
+  }
+});
+
+// Patch confirmApiKey to also handle report generation
+const _origConfirm = confirmApiKey;
+confirmApiKey = function() {
+  const k = document.getElementById('apiKeyInput').value.trim();
+  if (!k) { alert('API 키를 입력해주세요.'); return; }
+  geminiKey = k;
+  sessionStorage.setItem('geminiKey', k);
+  closeApiModal();
+  if (window._pendingReport) { window._pendingReport = false; generateReport(); }
+  else if (pendingAi) runAiAnalysis();
+};
+
+async function generateReport() {
+  const btn = document.getElementById('btnGenerateReport');
+  btn.disabled = true;
+  document.getElementById('reportEmpty').style.display   = 'none';
+  document.getElementById('reportOutput').style.display  = 'none';
+  document.getElementById('reportActions').style.display = 'none';
+  document.getElementById('reportLoading').style.display = 'block';
+
+  const rows = getFilteredRows();
+
+  // ── Pre-compute all stats ──
+  let totalSales=0, totalNet=0, totalDiscount=0, totalQty=0;
+  const chMap={}, catMap={}, ageMap={}, sexMap={}, regionMap={}, memberMap={}, dayMap={};
+
+  rows.forEach(r => {
+    totalSales    += Number(r[colIdx['총매출액']])||0;
+    totalNet      += Number(r[colIdx['순매출액']])||0;
+    totalDiscount += Number(r[colIdx['할인액']])||0;
+    totalQty      += Number(r[colIdx['수량']])||0;
+
+    const ch  = r[colIdx['채널']];     if(ch)  chMap[ch]=(chMap[ch]||0)+(Number(r[colIdx['순매출액']])||0);
+    const cat = r[colIdx['카테고리']]; if(cat&&String(cat)!=='undefined') catMap[cat]=(catMap[cat]||0)+(Number(r[colIdx['순매출액']])||0);
+    const age = r[colIdx['연령대']];   if(age) ageMap[age]=(ageMap[age]||0)+1;
+    const sex = r[colIdx['성별']];     if(sex) sexMap[sex]=(sexMap[sex]||0)+1;
+    const reg = r[colIdx['거주지역']]; if(reg) regionMap[reg]=(regionMap[reg]||0)+(Number(r[colIdx['순매출액']])||0);
+    const mem = r[colIdx['회원구분']]; if(mem) memberMap[mem]=(memberMap[mem]||0)+1;
+
+    const serial = r[colIdx['영업일자']];
+    if(typeof serial==='number') {
+      const iso = new Date(Math.round((serial-25569)*86400*1000)).toISOString().slice(0,10);
+      dayMap[iso] = (dayMap[iso]||0)+(Number(r[colIdx['순매출액']])||0);
+    }
+  });
+
+  const discRate = totalSales>0 ? (totalDiscount/totalSales*100).toFixed(1) : 0;
+
+  // Dates
+  const ds = document.getElementById('dateStart').value || dateStartDefault;
+  const de = document.getElementById('dateEnd').value   || dateEndDefault;
+
+  // Daily stats
+  const dayEntries = Object.entries(dayMap).sort((a,b)=>a[0].localeCompare(b[0]));
+  const bestDay    = dayEntries.sort((a,b)=>b[1]-a[1])[0] || ['-',0];
+  const worstDay   = [...dayEntries].sort((a,b)=>a[1]-b[1])[0] || ['-',0];
+  const avgDaily   = dayEntries.length ? Math.round(Object.values(dayMap).reduce((a,b)=>a+b,0)/dayEntries.length) : 0;
+
+  // Top-N helpers
+  const top = (map, n=5) => Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,n);
+
+  // Channel table text
+  const chTotal = Object.values(chMap).reduce((a,b)=>a+b,0)||1;
+  const chRows  = top(chMap,5).map(([k,v]) => `| ${k} | ${formatBillion(v)} | ${(v/chTotal*100).toFixed(1)}% |`).join('\n');
+
+  // Category table text
+  const catTotal = Object.values(catMap).reduce((a,b)=>a+b,0)||1;
+  const catRows  = top(catMap,5).map(([k,v],i) => `| ${i+1} | ${CAT_LABEL[k]||k} | ${formatBillion(v)} | ${(v/catTotal*100).toFixed(1)}% |`).join('\n');
+
+  // Age table
+  const ageRows = Object.entries(ageMap).sort((a,b)=>AGE_ORDER.indexOf(a[0])-AGE_ORDER.indexOf(b[0]))
+    .map(([k,v]) => `| ${k} | ${v.toLocaleString()}건 | ${(v/rows.length*100).toFixed(1)}% |`).join('\n');
+
+  // Region top 5
+  const regionRows = top(regionMap,5).map(([k,v]) => `| ${k} | ${formatBillion(v)} |`).join('\n');
+
+  // Filter condition
+  const condParts = [];
+  FILTER_FIELDS.forEach(field => {
+    const all = filterAll[field.key]||[], sel = filterSel[field.key];
+    if(sel&&sel.size<all.length) condParts.push(`${field.label}=${[...sel].map(v=>field.displayFn?field.displayFn(v):v).join('/')}`);
+  });
+  const condText = condParts.length ? condParts.join(', ') : '전체 데이터 (필터 없음)';
+
+  const prompt = `삼성스토어 판매 데이터 분석 보고서를 마크다운 형식으로 작성해주세요. 아래 제공된 실제 데이터를 그대로 사용하고 숫자를 임의로 변경하지 마세요.
+
+[분석 조건]
+- 분석 기간: ${ds} ~ ${de}
+- 필터 조건: ${condText}
+- 총 거래건수: ${rows.length.toLocaleString()}건
+- 총 매출액: ${formatBillion(totalSales)}
+- 순매출액: ${formatBillion(totalNet)}
+- 할인액: ${formatBillion(totalDiscount)} (평균 할인율 ${discRate}%)
+- 판매 수량: ${totalQty.toLocaleString()}개
+
+[채널별 순매출액]
+| 채널 | 순매출액 | 비중 |
+|---|---|---|
+${chRows}
+
+[카테고리별 순매출액 Top 5]
+| 순위 | 카테고리 | 순매출액 | 비중 |
+|---|---|---|---|
+${catRows}
+
+[연령대별 거래건수]
+| 연령대 | 거래건수 | 비중 |
+|---|---|---|
+${ageRows}
+
+[일별 매출 요약]
+- 최고 매출일: ${bestDay[0]} (${formatBillion(bestDay[1])})
+- 최저 매출일: ${worstDay[0]} (${formatBillion(worstDay[1])})
+- 일 평균 순매출: ${formatBillion(avgDaily)}
+
+[거주지역별 순매출액 Top 5]
+| 지역 | 순매출액 |
+|---|---|
+${regionRows}
+
+[성별 분포]
+- 남성: ${(sexMap['Male']||0).toLocaleString()}건 (${rows.length?(((sexMap['Male']||0)/rows.length)*100).toFixed(1):0}%)
+- 여성: ${(sexMap['Female']||0).toLocaleString()}건 (${rows.length?(((sexMap['Female']||0)/rows.length)*100).toFixed(1):0}%)
+
+[회원구분]
+${Object.entries(memberMap).map(([k,v])=>`- ${k}: ${v.toLocaleString()}건`).join('\n')}
+
+---
+위 데이터를 바탕으로 아래 7개 섹션으로 구성된 보고서를 마크다운으로 작성하세요. 표는 반드시 마크다운 표 형식(| 헤더 | ... |)으로 작성하세요.
+
+## 1. 핵심 지표 요약
+제공된 4개 핵심 지표(거래건수, 총매출, 순매출, 평균할인율)를 마크다운 표로 정리하세요.
+| 지표 | 값 | 비고 |
+|---|---|---|
+
+## 2. 채널별 매출 분석
+제공된 채널 데이터로 표를 작성하고, 주목할 점 1~2문장 추가.
+
+## 3. 일별 매출 트렌드
+최고/최저 매출일과 일 평균을 언급하고 트렌드에 대한 해석 1~2문장.
+
+## 4. 카테고리별 성과 Top 5
+제공된 카테고리 데이터로 순위 표 작성.
+
+## 5. 고객 세그먼트 분석
+연령대, 성별, 거주지역 데이터를 분석하여 주요 고객 특성 기술.
+
+## 6. AI 개선 제안
+데이터 기반의 구체적인 비즈니스 개선 제안 3가지를 번호 목록으로.
+
+## 7. 종합 소견
+전체 데이터를 종합한 2~3문장의 결론.`;
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 3000 }
+        })
+      }
+    );
+    if (!res.ok) { const e = await res.json(); throw new Error(e.error?.message || `HTTP ${res.status}`); }
+    const data = await res.json();
+    const mdText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+    // Render
+    document.getElementById('rptPeriod').textContent = `${ds} ~ ${de}`;
+    document.getElementById('rptDate').textContent   = new Date().toLocaleDateString('ko-KR');
+    document.getElementById('reportContent').innerHTML = mdToHTML(mdText);
+
+    document.getElementById('reportLoading').style.display  = 'none';
+    document.getElementById('reportOutput').style.display   = '';
+    document.getElementById('reportActions').style.display  = '';
+
+    // Store plain text for copy
+    window._reportMdText = mdText;
+
+  } catch(err) {
+    document.getElementById('reportLoading').style.display = 'none';
+    document.getElementById('reportEmpty').style.display   = '';
+    document.getElementById('reportEmpty').innerHTML = `<div class="report-empty-icon">⚠️</div><div style="color:#e63946">오류: ${err.message}</div>`;
+    if (/API key|invalid/i.test(err.message)) { geminiKey=''; sessionStorage.removeItem('geminiKey'); }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ── Copy text ──
+function copyReportText() {
+  const text = window._reportMdText || '';
+  if (!text) return;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(() => alert('보고서 텍스트가 복사되었습니다.')).catch(() => fallbackCopy(text));
+  } else { fallbackCopy(text); }
+}
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try { document.execCommand('copy'); alert('보고서 텍스트가 복사되었습니다.'); }
+  catch { alert('복사에 실패했습니다. 직접 선택하여 복사해주세요.'); }
+  document.body.removeChild(ta);
+}
+
+// ── Print / PDF ──
+function printReport() {
+  const a4 = document.getElementById('reportA4');
+  if (!a4) return;
+  const win = window.open('', '_blank');
+  win.document.write(`<!DOCTYPE html><html lang="ko"><head>
+<meta charset="UTF-8">
+<title>Samsung Store 데이터 분석 보고서</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Malgun Gothic', 'Segoe UI', Arial, sans-serif; background: #fff; color: #1a1a1a; padding: 20mm 20mm; }
+  .report-a4-header { text-align: center; border-bottom: 3px solid #1428a0; padding-bottom: 20px; margin-bottom: 30px; }
+  .report-a4-logo { font-size: 12px; font-weight: 800; letter-spacing: 3px; color: #1428a0; margin-bottom: 6px; }
+  .report-a4-title { font-size: 24px; font-weight: 800; color: #0d1445; margin-bottom: 8px; }
+  .report-a4-meta { font-size: 12px; color: #666; }
+  h2 { font-size: 14px; font-weight: 700; color: #1428a0; margin: 24px 0 10px; padding: 6px 12px; background: #f0f4ff; border-left: 4px solid #1428a0; }
+  h3 { font-size: 13px; font-weight: 700; color: #333; margin: 14px 0 6px; }
+  p { font-size: 13px; color: #333; margin: 5px 0; line-height: 1.6; }
+  ul, ol { padding-left: 20px; margin: 6px 0; }
+  li { font-size: 13px; color: #333; margin: 3px 0; }
+  strong { color: #1428a0; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 12px; }
+  th { background: #1428a0; color: #fff; padding: 7px 10px; text-align: left; font-weight: 600; }
+  td { padding: 6px 10px; border-bottom: 1px solid #e0e4f0; }
+  tr:nth-child(even) td { background: #f8f9ff; }
+  @media print { body { padding: 10mm; } }
+</style>
+</head><body>`);
+  win.document.write(a4.innerHTML);
+  win.document.write('</body></html>');
+  win.document.close();
+  win.onload = () => { win.focus(); win.print(); };
+}
+</script>
+</body>
+</html>
